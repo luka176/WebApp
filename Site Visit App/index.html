@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VMRDA Planning Wing — Land Parcel Survey (LPS)</title>
+
+  <!-- Leaflet 1.9.4 CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- =======================================================================
+       1. LOGIN SCREEN (First Screen Shown on Load)
+       ======================================================================= -->
+  <section id="loginScreen" class="login-screen" aria-label="VMRDA LPS Login">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="login-emblem" aria-hidden="true">🏛️</div>
+        <h1>VMRDA Planning Wing — Land Parcel Survey (LPS)</h1>
+        <p>Land Pooling Scheme • Field Data Collection &amp; Office GIS Monitor</p>
+      </div>
+
+      <div class="login-tabs" role="tablist">
+        <button
+          type="button"
+          id="tabSurveyorBtn"
+          class="login-tab active"
+          role="tab"
+          aria-selected="true"
+        >
+          📱 Field Surveyor Login
+        </button>
+        <button
+          type="button"
+          id="tabAdminBtn"
+          class="login-tab"
+          role="tab"
+          aria-selected="false"
+        >
+          🖥️ Admin / Office Monitor
+        </button>
+      </div>
+
+      <!-- Field Surveyor Form -->
+      <form id="surveyorLoginForm" class="login-form">
+        <div class="form-group">
+          <label for="surveyorNameInput">Surveyor Name</label>
+          <input
+            type="text"
+            id="surveyorNameInput"
+            placeholder="Enter your full name"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="surveyorTeamSelect">Team / Group</label>
+          <select id="surveyorTeamSelect" required>
+            <option value="Team A">Team A</option>
+            <option value="Team B">Team B</option>
+            <option value="Team C">Team C</option>
+            <option value="Team D">Team D</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="surveyorCodeInput">Survey Access Code</label>
+          <input
+            type="password"
+            id="surveyorCodeInput"
+            placeholder="Enter Survey Access Code"
+            required
+          />
+        </div>
+
+        <p id="surveyorLoginError" class="login-error hidden"></p>
+
+        <button type="submit" class="btn btn-primary btn-full btn-large">
+          Start Field Survey →
+        </button>
+      </form>
+
+      <!-- Admin / Office Monitor Form -->
+      <form id="adminLoginForm" class="login-form hidden">
+        <div class="form-group">
+          <label for="adminPinInput">Admin PIN</label>
+          <input
+            type="password"
+            id="adminPinInput"
+            placeholder="Enter Admin PIN"
+            required
+          />
+        </div>
+
+        <p id="adminLoginError" class="login-error hidden"></p>
+
+        <button type="submit" class="btn btn-accent btn-full btn-large">
+          Open Office Monitor →
+        </button>
+      </form>
+
+      <div class="login-server-footer">
+        <span id="loginServerStatus" class="server-pill">Server: Not Configured</span>
+        <button type="button" id="loginConfigServerBtn" class="inline-link-btn">
+          ⚙️ Configure Apps Script URL
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =======================================================================
+       2. FIELD SURVEYOR MOBILE INTERFACE
+       ======================================================================= -->
+  <div id="surveyorApp" class="app-shell hidden">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🏛️</span>
+        <div>
+          <h1>VMRDA LPS Field Survey</h1>
+          <p class="subtitle" id="surveyorIdentityText">Surveyor • Team</p>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <span id="surveyorServerBadge" class="sync-badge sync-offline">Offline</span>
+        <button type="button" id="surveyorLogoutBtn" class="btn btn-outline btn-small">
+          Logout
+        </button>
+      </div>
+    </header>
+
+    <main class="surveyor-container">
+      <!-- Live GPS & Location Check -->
+      <section class="survey-card">
+        <div class="step-header">
+          <span class="step-badge">1</span>
+          <h2>Live GPS &amp; Location Check</h2>
+        </div>
+
+        <div id="surveyorLowAccBanner" class="gps-warning-banner hidden" role="alert">
+          ⚠️ Low GPS Accuracy (&gt;10m). Move to an open area for a clearer sky view before capturing.
+        </div>
+
+        <div class="gps-status-bar">
+          <div class="gps-readout-group">
+            <span id="surveyorGpsBadge" class="gps-badge gps-waiting">📡 Acquiring GPS…</span>
+            <span id="surveyorCoordsText" class="coords-mono">Lat: -- , Lng: --</span>
+          </div>
+          <div class="gps-actions-row">
+            <button type="button" id="surveyorLocateBtn" class="btn btn-primary btn-small">
+              🎯 Locate Me
+            </button>
+            <button
+              type="button"
+              id="surveyorManualPinBtn"
+              class="btn btn-secondary btn-small"
+              title="Tap the map to set parcel coordinates manually"
+            >
+              📌 Manual Pin
+            </button>
+            <label class="btn btn-secondary btn-small" for="surveyorRefInput">
+              <span>🗺️ Overlay KML / GeoJSON</span>
+              <input
+                type="file"
+                id="surveyorRefInput"
+                accept=".kml,.geojson,.json"
+                multiple
+                hidden
+              />
+            </label>
+          </div>
+        </div>
+
+        <div class="mini-map-wrap">
+          <div id="surveyorMap"></div>
+          <button type="button" id="surveyorBasemapBtn" class="mini-basemap-btn">
+            🛰️ Satellite
+          </button>
+        </div>
+      </section>
+
+      <!-- Dynamic Parcel Entry Form -->
+      <section class="survey-card">
+        <div class="step-header step-header-between">
+          <div class="step-title-wrap">
+            <span class="step-badge">2</span>
+            <h2>Dynamic Parcel Entry Form</h2>
+          </div>
+          <button type="button" id="refreshSchemaBtn" class="btn btn-outline btn-small">
+            🔄 Refresh Fields
+          </button>
+        </div>
+
+        <form id="surveyorDynamicForm" class="dynamic-parcel-form"></form>
+      </section>
+
+      <!-- Live Camera & Photo Capture -->
+      <section class="survey-card">
+        <div class="step-header">
+          <span class="step-badge">3</span>
+          <h2>Site Photo Capture (Rear Camera + Compass Bearing)</h2>
+        </div>
+
+        <div class="photo-capture-box">
+          <div class="photo-capture-buttons">
+            <button type="button" id="surveyorOpenCamBtn" class="btn btn-accent btn-large">
+              📷 Open Rear Camera
+            </button>
+            <label class="btn btn-secondary" for="surveyorFallbackPhotoInput">
+              <span>📱 Mobile Camera Fallback</span>
+              <input
+                type="file"
+                id="surveyorFallbackPhotoInput"
+                accept="image/*"
+                capture="environment"
+                hidden
+              />
+            </label>
+          </div>
+
+          <div id="surveyorPhotoPreviewWrap" class="surveyor-preview-wrap hidden">
+            <img id="surveyorPhotoPreviewImg" src="" alt="Captured parcel photo preview" />
+            <div class="preview-meta">
+              <p id="surveyorPhotoMetaText"></p>
+              <button type="button" id="surveyorClearPhotoBtn" class="btn btn-danger btn-small">
+                Retake / Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Submit to Server -->
+      <section class="survey-card">
+        <button type="button" id="submitParcelBtn" class="btn btn-primary btn-full btn-xl">
+          🚀 Submit Parcel Data
+        </button>
+        <div id="submitSuccessBanner" class="submit-success-banner hidden"></div>
+      </section>
+
+      <!-- My Recent Submissions -->
+      <section class="survey-card">
+        <div class="step-header">
+          <h2>📋 My Recent Submissions</h2>
+        </div>
+        <div id="recentSubmissionsList" class="recent-list">
+          <p class="muted-empty">No parcels submitted yet in this session.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- =======================================================================
+       3. ADMIN / OFFICE MONITOR INTERFACE
+       ======================================================================= -->
+  <div id="adminApp" class="app-shell hidden">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🏛️</span>
+        <div>
+          <h1>VMRDA Office Monitor — LPS Dashboard</h1>
+          <p class="subtitle">Live Parcel Map, Dynamic Schema &amp; QGIS/ArcGIS Export</p>
+        </div>
+      </div>
+
+      <div class="toolbar-actions">
+        <div class="cloud-controls-bar">
+          <span id="adminSyncBadge" class="sync-badge sync-offline">Offline</span>
+          <label class="live-toggle-pill" title="Poll Google Sheets every 8 seconds">
+            <input type="checkbox" id="adminAutoSyncToggle" checked />
+            <span>Live Auto-Sync (8s)</span>
+          </label>
+          <button type="button" id="adminSyncNowBtn" class="btn btn-secondary btn-small">
+            🔄 Sync Now
+          </button>
+          <button type="button" id="adminServerSettingsBtn" class="btn btn-outline btn-small">
+            ⚙️ Server URL
+          </button>
+        </div>
+
+        <label class="btn btn-secondary" for="adminRefLayerInput" title="Overlay KML or GeoJSON boundaries in dashed style">
+          <span>🗺️ Upload Reference Layer (KML / GeoJSON)</span>
+          <input
+            type="file"
+            id="adminRefLayerInput"
+            accept=".kml,.geojson,.json"
+            multiple
+            hidden
+          />
+        </label>
+
+        <button type="button" id="adminBasemapBtn" class="btn btn-secondary">
+          🛰️ Satellite
+        </button>
+
+        <button type="button" id="adminFitBtn" class="btn btn-secondary">
+          ⤢ Fit Map
+        </button>
+
+        <div class="export-group">
+          <button type="button" id="exportZipBtn" class="btn btn-primary">
+            📦 Download Complete GIS Package (.ZIP)
+          </button>
+          <button type="button" id="exportGeoJsonBtn" class="btn btn-outline">Export GeoJSON</button>
+          <button type="button" id="exportCsvBtn" class="btn btn-outline">Export CSV</button>
+        </div>
+
+        <button type="button" id="adminLogoutBtn" class="btn btn-danger btn-small">
+          Logout
+        </button>
+      </div>
+    </header>
+
+    <main class="admin-workspace">
+      <!-- Live Map -->
+      <section class="admin-map-panel" aria-label="VMRDA Live GIS Map">
+        <div id="adminMap"></div>
+
+        <div class="map-floating-controls">
+          <button type="button" id="adminLocateBtn" class="map-fab">
+            <span>🎯</span>
+            <span>Locate Me</span>
+          </button>
+          <button type="button" id="adminDropPinBtn" class="map-fab">
+            <span>📌</span>
+            <span>Tap-to-Drop Pin</span>
+          </button>
+        </div>
+
+        <div id="adminPickBanner" class="pick-banner hidden">
+          <span>Click anywhere on the map to drop a parcel pin…</span>
+          <button type="button" id="adminCancelPickBtn" class="btn btn-small btn-danger">Cancel</button>
+        </div>
+
+        <div class="map-stats" id="adminMapStats">
+          <span id="adminMappedCount">0 mapped</span>
+          <span id="adminRefCountWrap" class="hidden">
+            <span class="divider">•</span>
+            <span id="adminRefCount">0 ref layers</span>
+            <button type="button" id="adminClearRefBtn" class="link-btn-danger" title="Clear reference overlays">
+              ✕
+            </button>
+          </span>
+        </div>
+
+        <div id="teamLegend" class="team-legend"></div>
+      </section>
+
+      <!-- Editable Dashboard & Schema Controls -->
+      <section class="admin-table-panel" aria-label="Dynamic Parcel Table">
+        <div class="table-toolbar">
+          <div class="table-toolbar-left">
+            <button type="button" id="adminAddRowBtn" class="btn btn-secondary btn-small">
+              + Add Row
+            </button>
+            <button type="button" id="adminAddColBtn" class="btn btn-primary btn-small">
+              + Add Column
+            </button>
+            <div class="search-box">
+              <span class="search-icon" aria-hidden="true">🔍</span>
+              <input
+                type="search"
+                id="adminSearchInput"
+                placeholder="Search LP No, Survey No, Village, Team…"
+                aria-label="Search table rows and map pins"
+              />
+            </div>
+          </div>
+          <span class="table-hint">
+            💡 Click any custom column header to rename (syncs to Surveyors) • Drag map markers to update Lat/Lng
+          </span>
+        </div>
+
+        <div class="table-wrapper">
+          <table id="adminTable">
+            <thead id="adminTableHead"></thead>
+            <tbody id="adminTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- =======================================================================
+       4. MODALS (Camera, Server Config, Photo Lightbox)
+       ======================================================================= -->
+  <div id="cameraModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cameraModalTitle">
+    <div class="modal-backdrop" id="cameraBackdrop"></div>
+    <div class="modal-content camera-modal-content">
+      <div class="modal-header">
+        <h2 id="cameraModalTitle">📷 Rear Camera — VMRDA LPS Capture</h2>
+        <button type="button" id="closeCameraXBtn" class="btn-icon" aria-label="Close camera">✕</button>
+      </div>
+
+      <div class="camera-stage">
+        <video id="cameraVideo" autoplay playsinline muted></video>
+        <div id="cameraFallbackMsg" class="camera-fallback-notice hidden">
+          <p>Live camera preview unavailable or blocked.</p>
+          <p>Close this dialog and use <strong>Mobile Camera Fallback</strong>.</p>
+        </div>
+
+        <div class="camera-hud">
+          <span id="camAccuracyBadge" class="gps-badge gps-waiting">📡 Acquiring GPS…</span>
+          <span id="camCompassBadge" class="compass-badge">🧭 Heading: --°</span>
+        </div>
+        <div id="camCoordsReadout" class="coords-readout">Lat: -- , Lng: --</div>
+      </div>
+
+      <div class="camera-controls">
+        <button type="button" id="captureFrameBtn" class="btn btn-accent btn-large">
+          📸 Capture Photo
+        </button>
+        <button type="button" id="closeCameraBtn" class="btn btn-outline">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="serverModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="serverModalTitle">
+    <div class="modal-backdrop" id="serverBackdrop"></div>
+    <div class="modal-content server-modal-content">
+      <div class="modal-header">
+        <h2 id="serverModalTitle">⚙️ Google Apps Script Server URL</h2>
+        <button type="button" id="closeServerModalBtn" class="btn-icon" aria-label="Close">✕</button>
+      </div>
+      <div class="server-modal-body">
+        <p>
+          Enter your deployed Google Apps Script Web App URL (<code>/exec</code>) to connect Google Sheets &amp; Drive storage.
+        </p>
+        <label class="form-label" for="serverUrlInput">Web App URL</label>
+        <input
+          type="url"
+          id="serverUrlInput"
+          class="form-input"
+          placeholder="https://script.google.com/macros/s/.../exec"
+        />
+        <div id="serverTestStatus" class="cloud-test-result hidden"></div>
+        <div class="server-modal-actions">
+          <button type="button" id="saveServerUrlBtn" class="btn btn-primary">
+            Test &amp; Save URL
+          </button>
+          <button type="button" id="resetServerUrlBtn" class="btn btn-outline">
+            Reset to Default
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="photoModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="photoModalTitle">
+    <div class="modal-backdrop" id="photoModalBackdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="photoModalTitle">Parcel Photo</h2>
+        <button type="button" id="closePhotoModalBtn" class="btn-icon" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <img id="photoModalImg" src="" alt="VMRDA Parcel Photo" />
+        <p id="photoModalCaption" class="modal-caption"></p>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- Leaflet 1.9.4 JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <!-- toGeoJSON CDN for KML -> GeoJSON conversion -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/togeojson/0.16.0/togeojson.min.js"></script>
+
+  <!-- JSZip CDN for complete GIS .ZIP package creation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js"></script>
+
+  <script src="app.js"></script>
+</body>
+</html>
