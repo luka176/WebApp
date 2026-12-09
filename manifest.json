@@ -1,0 +1,19 @@
+{
+  "name": "VMRDA LPS Land Parcel Survey",
+  "short_name": "VMRDA Survey",
+  "description": "Field Data Collection & Office GIS Monitor for VMRDA Land Pooling Scheme",
+  "start_url": "/WebApp/",
+  "scope": "/WebApp/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#1e3a8a",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "https://flaticon.com",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
